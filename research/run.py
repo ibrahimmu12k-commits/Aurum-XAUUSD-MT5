@@ -48,11 +48,14 @@ def main():
             labels.extend(dict(**prefix,**r) for r in continuation(b,f))
             days=np.unique(b.t[b.h>b.l]//86400)
             days=days[(days+3)%7<5]
-            for model in (['base','stress'] if not q else ['tick']):
+            for model in (['base','stress'] if not q else ['tick','fee_stress']):
                 p=c.copy()
                 if model=='stress':
                     for col in ('slip','commission','spread'):
                         p[col]*=p['stress_multiplier']
+                if model=='fee_stress':
+                    p['slip']*=2
+                    p['commission']*=2
                 for s in c['systems']:
                     key=dict(model=model,year=year,system=s)
                     trades=run(p,b,q,f,s)
@@ -66,7 +69,7 @@ def main():
                      and r['system']==selected),dict(n=0,net=0,dd=0))
         wf.append(dict(year=year,selected=selected,n=result['n'],net=result['net'],dd=result['dd']))
     days=np.arange(epoch(2022)//86400,epoch(2025)//86400)
-    for model in ['base','stress','tick']:
+    for model in ['base','stress','tick','fee_stress']:
         for s in c['systems']:
             key=dict(model=model,system=s)
             group=[r for r in ledger if r['model']==model and r['system']==s and r['year']>=2022]
