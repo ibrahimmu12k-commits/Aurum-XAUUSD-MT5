@@ -3,9 +3,9 @@ from pathlib import Path
 import hashlib, subprocess, json
 from concurrent.futures import ThreadPoolExecutor
 
-M5 = 'https://www.kaggle.com/api/v1/datasets/download/rescoto/gold-spot-xauusd-5-minute-ohlc-candles'
+M5 = Path('data/development.npz')
 HF = 'https://huggingface.co/datasets/CarlosSilva1/xauusd-ticks/resolve/d14fc64dc3b0452732e60662d94b500a6bb3d534/'
-SHA = 'fc6e4f31e57a27dd3c00e3359ff39c7b11e59a0b5094efddc15fd5c215a4f124'
+SHA = '8e30e275450faac01ccf13b03fc32f5def6967429b8dfa68ab6c26b58abe6ee5'
 
 def check(p,sha):
     with p.open('rb') as f:
@@ -30,6 +30,6 @@ def tick(item):
     fetch(HF+name,Path('data/ticks')/Path(name).name,sha)
 
 if __name__=='__main__':
-    fetch(M5,Path('data/m5.zip'),SHA)
+    check(M5,SHA)
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(tick,json.loads(Path('configs/ticks.json').read_text()).items()))

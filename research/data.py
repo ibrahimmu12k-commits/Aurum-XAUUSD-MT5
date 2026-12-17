@@ -1,9 +1,8 @@
 """UTC epoch seconds for bars, milliseconds for quote timestamps."""
 import json
 from pathlib import Path
-import zipfile
 import numpy as np
-from scripts.fetch import check,SHA
+from scripts.fetch import check,SHA,M5
 
 BAR=np.dtype([(x,'i8' if x=='t' else 'f8') for x in 'tohlc'])
 def audit(b):
@@ -18,18 +17,14 @@ def audit(b):
                 zero_range=int(sum(b.h==b.l)),largest_gap_min=int(max(diff)//60))
 
 def history():
-    path=Path('data/m5.zip')
-    check(path,SHA)
-    with zipfile.ZipFile(path) as z:
-        with z.open('Gold-Spot-XAUUSD-5-Minute-OHLC-Candles.csv') as f:
-            # Date prefix only for exclusion. No parsing of sealed prices.
-            lines=(line for line in f if b'2015-'<=line[:5]<b'2025-')
-            a=np.loadtxt(lines,dtype=[('ts','S19')]+BAR.descr[1:],delimiter=',',
-                         usecols=(0,4,5,6,7))[::-1]
-    b=np.recarray(len(a),dtype=BAR)
-    b.t=a['ts'].astype('datetime64[s]').astype('i8')
-    for k in 'ohlc':
-        b[k]=a[k]
+    check(M5,SHA)
+    with np.load(M5,allow_pickle=False) as cache:
+        values=cache['bars']
+    if values.dtype!=BAR or values.shape!=(1051488,):
+        raise ValueError('unexpected development schema')
+    b=values.view(np.recarray)
+    if b.t.min()<epoch(2015) or b.t.max()>=epoch(2025):
+        raise ValueError('development boundary')
     audit(b)
     return b
 
