@@ -1,0 +1,9 @@
+{
+  "first":2015, "train_end":2019, "valid_end":2021, "last":2024,
+  "capital":100000, "risk":0.0025, "daily":0.015, "weekly":0.03, "drawdown":0.10,
+  "max_trades":3, "contract":100, "step":0.01, "max_lots":5, "leverage":30,
+  "max_margin":0.25, "commission":7, "slip":0.05, "spread":0.35,
+  "max_spread":0.60, "max_delay":15, "seed":517,
+  "systems":["clock","momentum","breakout","fade","pullback","switch","managed","partial"],
+  "stress_multiplier":2
+}
