@@ -45,9 +45,10 @@ double Size(Context &c,double entry,double sl,double spread)
    if(PositionsTotal()!=0 || OrdersTotal()!=0 || today>=MaxTradesDay) return 0;
    double eq=AccountInfoDouble(ACCOUNT_EQUITY),bal=AccountInfoDouble(ACCOUNT_BALANCE);
    double budget=MathMin(eq,bal)*Fraction(c,eq,spread);
-   budget=MathMin(budget,eq-dayStart*(1-DayLossPct/100));
-   budget=MathMin(budget,eq-weekStart*(1-WeekLossPct/100));
-   budget=MathMin(budget,eq-peak*(1-DrawdownPct/100));
+   // Preserve 5% of each loss allowance against stop overshoot.
+   budget=MathMin(budget,eq-dayStart*(1-0.95*DayLossPct/100));
+   budget=MathMin(budget,eq-weekStart*(1-0.95*WeekLossPct/100));
+   budget=MathMin(budget,eq-peak*(1-0.95*DrawdownPct/100));
    if(budget<=0) return 0;
    ENUM_ORDER_TYPE order=(c.signal>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
    double loss,margin;

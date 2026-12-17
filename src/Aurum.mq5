@@ -1,12 +1,12 @@
 #property strict
 #property version "1.00"
 #property description "XAUUSD research laboratory. Tester only. No approved edge."
-#include "Aurum/Config.mqh"
-#include "Aurum/Market.mqh"
-#include "Aurum/News.mqh"
-#include "Aurum/Risk.mqh"
-#include "Aurum/Execution.mqh"
-#include "Aurum/Exit.mqh"
+#include "Aurum\Config.mqh"
+#include "Aurum\Market.mqh"
+#include "Aurum\News.mqh"
+#include "Aurum\Risk.mqh"
+#include "Aurum\Execution.mqh"
+#include "Aurum\Exit.mqh"
 
 datetime seen=0;
 long lastQuote=0;
