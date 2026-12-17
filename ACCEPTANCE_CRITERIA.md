@@ -2,11 +2,11 @@
 
 | Gate | Minimum | Current decision |
 |---|---|---|
-| Reproduction | All 18 tests and 13 output hashes match | Passed on Linux with cached inputs |
-| Causality | No incomplete H1 or current candle values in entry signal, sealed year excluded | Tested on Python, EA parity pending |
+| Reproduction | 25 Python tests, 39 host scenarios, 13 study and 3 integration hashes match | Passed on Linux with cached inputs |
+| Causality | No incomplete H1 or current candle values in entry signal, sealed year excluded | Host parity passed. Native MT5 parity pending |
 | Prior-year selector | >=100 trades, PF >1.10, median annual net return >0, peak drawdown <10%, positive net | Failed. Flat in all folds |
 | Robustness | Positive validation and forward aggregate after costs, positive family-adjusted lower bound, nonempty profitable execution stress | Failed |
-| Risk | No unresolved threshold breach, no duplicate or unprotected execution | Failed on historical stop overshoots, MT5 unverified |
+| Risk | No unresolved threshold breach, no duplicate or unprotected execution | Original overshoots preserved. No 10% breach in the new replay. MT5 unverified |
 | Deployment | Zero compiler errors, audited warnings, broker tick parity, costs, gaps, rollover, margin and emergency tests | Pending |
 | Final data | Preapproval, locked candidate and one independent test | Closed |
 

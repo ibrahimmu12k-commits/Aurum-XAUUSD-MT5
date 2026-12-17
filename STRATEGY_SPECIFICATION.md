@@ -32,3 +32,15 @@ See research/exits.py for within-bar protection diagnostics on fixed entries.
 
 All thresholds are hypotheses. The measured evidence rejects activation. Do not
 interpret high efficiency as calibrated confidence. The selected strategy is Flat.
+
+## Integrated models and timing
+
+Model numbers 0 through 8 are Flat, ClockLong, Momentum, Breakout, Fade, Pullback,
+SwitchModel, Managed and Partial. Risk mode 0 is conservative, 1 balanced and 2
+aggressive. Manual selection in the tester is an experiment. There is no live
+activation switch. Only a first eligible quote within 15,000 ms of the bar may enter.
+A gap longer than five minutes or a missing M5 interval exits existing exposure
+on the next valid quote. The timeout runs from the entry bar open. TickProtection
+extends cost lock, trail and partial supervision between bar opens. It leaves
+regime and weakness checks at new M5 boundaries. The delay, calendar, volume
+and broker checks apply after the signal comparison in parity.csv.

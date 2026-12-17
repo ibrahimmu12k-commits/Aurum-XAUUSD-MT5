@@ -23,7 +23,37 @@
    reviewed broker-specific execution configuration. Purge overlapping outcomes
    near splits and leave at least eight hours of context plus one-hour horizon.
    Preserve fold-level decisions even when flat. Require positive selection gates.
-7. Do not run final 2025 in phase 1. Once all gates pass, hash the model and
+7. Keep 2025 closed throughout integration and review. Once all gates pass, hash the model and
    protocol first, have a separate reviewer run the sealed year once, archive the
    report and prohibit tuning on that period. A failed final run retires the
    candidate. Obtain new untouched data for any successor.
+
+## Native regression and trace comparison
+
+Compile AurumCheck and Aurum with the same local build and source directory.
+Run AurumCheck separately with default parameters in a development tester period.
+It contains no trading library. Its initialization must print
+`AurumCheck PASS rows=240 signals=1920`. Any FAIL row indexes Vectors.mqh from
+zero. Default server offset for this embedded UTC test must be zero.
+
+For Aurum load the appropriate configs/tester SET, select a fresh local agent
+and disable optimization. Use account USD, target 1:30 for the reference, and
+January 2024 first. Treat the tester contract and actual commission schedule as
+inputs to record. Only the terminal can determine actual fees. Do not rely on
+the sizing input to charge them. Run separately for each server offset.
+
+TraceDecisions writes `Aurum_7510517_7.csv` for default magic and Managed into
+the agent's MQL5/Files sandbox. Preserve each run before restarting. Export
+matching Bid M5 history as a chronological comma-delimited CSV with header
+`utc,open,high,low,close`. utc is integer Unix seconds at bar open. Include
+eight hours of warm-up, use identical broker bars, no future labels, and only
+2015–24. From the project root run
+
+```bash
+python -m scripts.verify_trace Aurum_7510517_7.csv broker_m5.csv 7
+```
+
+This fails on duplicate rows, off-grid or incompatible history, regime, normal
+flag, ATR, delta, efficiency, ratio or signal disagreement. It checks basic plan
+bounds. Compare logs, actual fills, SL/TP changes, margins, fees and all missing
+evaluation opportunities separately. Do not treat the trace as a trade report.

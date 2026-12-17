@@ -1,6 +1,21 @@
-# Aurum phase 1 handover
+# Aurum 2.00 independent handover
 
 **الحالة الحالية** — المشروع البحثي قابل لإعادة التشغيل. قرار التداول هو الامتناع. لم يتم تجميع الخبير أو تشغيله داخل MT5. لا يسمح هذا التسليم بالتداول على أي حساب. عام 2025 مغلق للاختبار النهائي.
+
+## Integrated delivery
+
+Begin with [the review guide](CODE_REVIEW_GUIDE.md) and [current verification](TEST_RESULTS.md).
+This revision integrates the MQL5 trading loop, sizing and account latches,
+transaction diagnostics, protective levels and exit rules. It includes a second
+no-order regression expert and six tester parameter files. The default remains
+Flat. The previous evidence function has been replaced by a dated statistical
+screen plus completed-trade sampling. All observed screens fail.
+
+**The first independent task is native compilation and parity, not new strategy
+tuning.** No EX5, MetaEditor log or native tester result exists in this delivery.
+No live or demo terminal is required for the offline work. The host test is useful
+because it exercises the expert's own code, but a substituted runtime cannot
+establish native correctness. Follow the steps in VALIDATION_PROTOCOL.md.
 
 ## Objective and current recommendation
 
@@ -35,7 +50,7 @@ models remain unsubstantiated. See [strategy rules](STRATEGY_SPECIFICATION.md) a
   still lost 0.18301R per entry. Closer range targets and partial closing hurt
   this paired comparison. The full path model changes the set of later entries.
 - 15 annual rows crossed 10% closed-equity drawdown at stop execution. The worst
-  reached 10.0041713%. The EA reserve added afterward is unverified. No estimate of
+  reached 10.0041713%. The EA reserve has only host-simulation evidence. No estimate of
   broker ruin probability can be inferred from the bootstrap proxy.
 
 ## Where to work
@@ -49,16 +64,22 @@ models remain unsubstantiated. See [strategy rules](STRATEGY_SPECIFICATION.md) a
 | research/run.py, market.py | pipeline, sessions, FOMC and descriptive continuation |
 | research/exits.py, crosscheck.py | exploratory paired outcomes, alignment and loss audits |
 | configs/study.json, reports/, configs/reports.sha256 | experiment assumptions, outputs and immutable baseline |
-| tests/test_core.py | fast invariants and annual ledger reconciliation |
+| tests/test_core.py, tests/test_integration.py | invariants, ledger, time boundaries, generator and trace checks |
+| src/AurumCheck.mq5, src/Aurum/Vectors.mqh | native regression test using two CC0 development sessions |
+| configs/tester/ | flat, pullback, switch, managed, tick and partial test inputs |
+| scripts/host.py, tests/host/ | compatibility build and deterministic platform stand-ins |
+| scripts/compare.py, scripts/check_host.py | historical parity and isolated safety simulation |
+| scripts/verify_trace.py | compare native decision CSV with the same broker M5 history |
+| reports/integration/, configs/integration.sha256 | replay, prior statistics and numerical parity |
 
 ## Reproduce without this conversation
 
-Start from a clean checkout. Use Linux x86-64, CPython 3.12, curl, 8 GB RAM or more,
-and about 2 GB available disk. No account or API key is required. Use the exact
+Start from a clean checkout. Use Linux x86-64, CPython 3.12, curl, G++ 14, 8 GB RAM or more,
+and at least 5 GB available disk, plus 2 GB if building the offline ZIP. No account or API key is required. Use the exact
 [commands in README](README.md). After installing the lock, run
-`python -m unittest discover -s tests -v` for the short path. Run
+`sh scripts/verify.sh` for the short path. Run
 `sh scripts/reproduce.sh` for the full path. The latter fetches missing inputs,
-replays simulations, runs diagnostics and checks all 13 output hashes.
+replays simulations, runs diagnostics and checks 13 original and 3 integration output hashes.
 Use [DATA_SPECIFICATION.md](DATA_SPECIFICATION.md) for licensing and recovery if a
 URL changes. Keep raw data out of Git. The cache can be copied intact from another
 verified machine. Do not disable the hash checks.
@@ -68,7 +89,45 @@ resets documented in BACKTESTING_PROTOCOL.md. No swap occurred by design in the
 short intraday horizon. See KNOWN_ISSUES.md for remaining discrepancies.
 Actual MT5 terminal behavior, trading costs and time zones are unvalidated.
 
-## Phase 2 sequence
+## Packaging and offline recovery
+
+The Git checkout contains the complete source, presets, derived candle data, small
+regression fixture, tests, manifests and reports. The raw development quote files
+and Linux wheels stay outside Git. A local archive built with scripts/pack.py
+adds those files plus a REVISION marker. From a clean Git checkout with the
+locked environment active and quotes cached, use
+
+```bash
+python -m pip download --only-binary=:all: --require-hashes -r requirements.lock --dest ../wheels
+python -m scripts.pack ../wheels
+(cd dist && sha256sum -c Aurum-2.00-offline.zip.sha256)
+```
+
+Extract the offline package and run from its Aurum folder on a compatible host
+
+```bash
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-index --find-links=wheels --only-binary=:all: --require-hashes -r requirements.lock
+sh scripts/reproduce.sh
+```
+
+The verified cache avoids network transfers. The archive does not redistribute
+MetaQuotes software, a compiler, system packages or the original all-years ZIP.
+The standard Trade library comes from the installed MT5 distribution. Preserve
+the CC BY attribution and licenses in DATA_SPECIFICATION.md and the wheels.
+
+## Integration evidence
+
+The compatibility build matched 10,462,664 signal cells against the frozen
+reference on two overlapping sources. The 24 annual execution simulations used
+146,424,684 quote records across three development years. The worst floating
+drawdown was 9.499957%. Every active scenario lost money. Aggressive and
+conservative Managed with tick protection produced the same outcome. This
+confirms the current veto in the host only. See the new sections at the end of
+TEST_RESULTS.md, RESEARCH_REPORT.md and KNOWN_ISSUES.md for scope.
+
+## Independent phase sequence
 
 1. Reproduce the baseline and archive logs. Load the EA in MetaEditor, record build
    and diagnostics, and fix compile issues without weakening tester-only guards.
@@ -80,8 +139,8 @@ Actual MT5 terminal behavior, trading costs and time zones are unvalidated.
    eligibility, side, stop, target, cost and order timestamps row by row. Resolve
    differences before comparing P&L. Replay real ticks including stale data, skipped
    quotes and freeze levels, receipt delays, rejected and partial fills.
-4. Add floating-equity intraday risk, transaction reconciliation, restart persistence
-   and verified daily/weekly lockouts to the reference model. Stress adverse gap
+4. Validate the new floating-equity risk checks, ticket reconciliation and lockouts
+   against MT5. Investigate restart persistence and deferred execution. Stress adverse gap
    tails, delayed stop changes, commissions and margin calls. Audit the reserve and
    rolling haircut separately. Keep the higher-risk calibration at zero.
 5. Pre-register a small new hypothesis family. Investigate whether conditional

@@ -18,16 +18,25 @@ No code in this release is authorized for a brokerage account.
 
 Start with min(balance,equity) × risk fraction. Halve at half the peak drawdown
 allowance. EA also halves after a negative rolling 40 completed trades. Every higher
-mode is bounded by the same limits. Evidence returns zero until a reviewed signal and
-regime calibration exists. Consequently balanced and aggressive currently cannot
-increase exposure. Even a future nonzero score must pass recent-performance, spread
-and volatility checks. Derive a future score only from earlier net outcomes with
-uncertainty and tail limits. A profitable streak alone cannot unlock it.
+mode is bounded by the same limits. For decisions in 2024 only, Priors.mqh
+uses frozen 2022–23 tick results. Require >=100 trades, PF >1.10, positive worst
+annual net in both nominal and doubled fee/slip cases, and positive .05/8 bootstrap
+net quantile. Other years cannot qualify. All eight observed screens fail.
+
+Even a passing screen requires positive recent aggregate performance, 40 completed
+trades in the same direction and regime, spread <=.15 ATR, V <=1.5, and equity at
+its peak. For positive mean and nonzero variance, strength is the nonnegative share
+of the setup mean remaining after a two-standard-error haircut, clipped at 1.
+Both buffers hold the latest 40 returns normalized by planned dollar risk.
+Allocation interpolates between conservative and mode ceiling. This is a test rule,
+not a calibrated confidence level. Synthetic tests exercise its positive branch.
+All actual risk modes in this revision remain bounded by ConservativePct.
+Any future change to the priors requires independent tail and acceptance review.
 
 Limit risk to remaining day, week and peak budgets. The EA reserves 5% of each
 allowance after the overshoot audit, e.g. it stops initiating at 9.5% peak loss
 under defaults. It uses OrderCalcProfit with adverse entry and exit slippage plus
-fees, OrderCalcMargin and free margin. Floor to volume step. Recalculate both
+fees, OrderCalcMargin and free margin. Apply margin limits to equity less the risk budget. Floor to volume step. Recalculate both
 at that size and reject below minimum. Rounding stop outward to the tick grid occurs
 before sizing. No widening after entry. The historical simulator uses simpler
 fixed USD contract math, no extra reserve, closed equity and no rolling haircut.
@@ -55,4 +64,4 @@ recovery or disconnected execution was verified. The tester never trades externa
 
 See reports/breaches.csv for 15 overrun events. The maximum closed-equity drawdown
 was 10.0041713%. Reserves mitigate small overshoots and cannot guarantee an absolute
-loss bound under gaps or margin shocks. Track floating equity separately in phase 2.
+loss bound under gaps or margin shocks. The 2.00 host additionally tracks quote-marked floating equity. The peak model and stop fills remain unverified on MT5.

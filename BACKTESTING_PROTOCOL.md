@@ -63,3 +63,22 @@ account halts break exchangeability. No p-value is used to salvage a failed mode
 Added after the locked comparison: fee_stress doubles slip and commission only,
 matched exits use the original switch entries, feeds.csv checks time alignment and
 breaches.csv reconciles excess loss. Do not use these diagnostics for promotion.
+
+## 2.00 integration study
+
+Treat this as retrospective engineering verification. The historical results
+above remain untouched. Check every signal against Python on the ten calendar
+years plus four quote-derived series. Replay 2022, 2023 and 2024 independently.
+For each run use the same starting capital and cost assumptions, observed
+bid/ask, .001 price tick, .01 lot step, zero freeze and stop distance restrictions,
+immediate full fills with adverse slippage, modeled server SL/TP and fees charged
+half on each side. No connection, latency, rejection or partial fills occur in
+historical runs. Faults are deterministic tests in a separate process.
+
+Use Flat, Pullback, SwitchModel, Managed, Managed with tick management in two
+risk modes, Partial with tick management and Managed without the calendar filter.
+The EA checks floating risk, an additional 5% budget reserve, rolling loss
+haircut and risk using the requested stop from the pre-slip quote. These changes
+alter future trade eligibility. The host's account curve is marked at observed
+quotes and after decisions. Aggregate testing counts include reused observations.
+No revised performance estimate is an untouched forecast.

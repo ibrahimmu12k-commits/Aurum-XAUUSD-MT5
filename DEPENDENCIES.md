@@ -34,3 +34,24 @@ Platform references include [CopyRates](https://www.mql5.com/en/docs/series/copy
 [OrderCalcMargin](https://www.mql5.com/en/docs/trading/ordercalcmargin),
 [symbol properties](https://www.mql5.com/en/docs/constants/environment_state/marketinfoconstants)
 and [strategy testing](https://www.mql5.com/en/docs/runtime/testing).
+
+## Integrated test build
+
+The additional development dependency is the installed Debian x86-64
+[GCC / G++ 14.2.0-19](https://gcc.gnu.org/gcc-14/) with standard C++17 library,
+AddressSanitizer and UndefinedBehaviorSanitizer. See [GCC licensing and runtime
+exception](https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html).
+The compiler and its runtime are operating system prerequisites. They are not
+redistributed. Local checks compiled with -Wall -Wextra -Werror, no FP contraction,
+and the fault suite enabled both sanitizers. This is a host compatibility test.
+The exact approved wheels, their bundled licenses and their hashes are used
+unchanged by the offline package. No additional GitHub package was justified.
+
+Reviewed official [transaction ordering](https://www.mql5.com/en/docs/event_handlers/ontradetransaction),
+[Buy](https://www.mql5.com/en/docs/standardlibrary/tradeclasses/ctrade/ctradebuy),
+[PositionModify](https://www.mql5.com/en/docs/standardlibrary/tradeclasses/ctrade/ctradepositionmodify)
+and [PositionClose](https://www.mql5.com/en/docs/standardlibrary/tradeclasses/ctrade/ctradepositionclose).
+In particular, a successful method return alone does not confirm execution.
+Some other reference pages returned HTTP 403, including partial close, ticket
+selection, fill-policy selection and file opening. Inspect the installed Trade.mqh
+and confirm signatures and behavior in MetaEditor. No external MQL library was copied.

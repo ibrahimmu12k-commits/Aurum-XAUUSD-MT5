@@ -8,7 +8,7 @@ is marked CC0 on Kaggle. The ZIP SHA-256 is
 The vendor says UTC open time and supplies no quote-side identification. Treat prices as
 a midpoint proxy with synthetic spread. The archive is reverse chronological. Stream only
 date prefixes in [2015,2025) into numeric analysis and reverse to ascending order.
-Full compressed archive transfer and hashing includes sealed rows. No 2025 price
+The original stage-one download included sealed rows in the compressed archive. No 2025 price
 was used for analysis. The original archive header and latest 2026 rows were inspected
 for schema, so 2026 is excluded and has no holdout status.
 
@@ -35,9 +35,14 @@ OHLC and retain original quote indices. No order-flow inference from indicative 
 
 ## Obtaining data and extending to a broker
 
-Run `python scripts/fetch.py`. Verified cached files can be reused offline. A changed
-Kaggle latest version must fail closed. Obtain v1 from the version history, save it as
-data/m5.zip and verify the hash. Do not change a digest to bypass this check.
+Release 2.00 ships a derived, ascending development-only structured array in
+`data/development.npz`, key bars, fields t (UTC epoch seconds), o, h, l, c (USD).
+It was produced with the original loader from commit a4e2a6a and NumPy
+savez_compressed. No sealed rows are present. The SHA-256 in scripts/fetch.py
+is checked before loading without pickle. Restore this file from Git if needed.
+Run `python scripts/fetch.py` to obtain just the 113 authorized quote partitions.
+The old all-years ZIP is unnecessary and must stay out of the release. Never
+substitute a different vendor version or bypass a failed digest.
 The Dukascopy public feed returned HTTP 429. We did not retry around that limit.
 
 For a broker study export M5, H1 and ticks from MT5 Symbols history in a development
