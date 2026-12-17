@@ -1,74 +1,119 @@
 #include <Trade\Trade.mqh>
 CTrade broker;
-double initialDistance=0,balanceAtEntry=0;
-datetime opened=0;
-int originalRegime=0;
-bool scaled=false,tracking=false;
-ulong ticket=0;
+struct Exposure
+{
+   ulong ticket;
+   long identifier;
+   datetime bar;
+   int regime,side;
+   double entry,distance,balance,planned,stop,target,lots;
+   bool scaled;
+};
+Exposure active;
+long nextEmergency=0;
 bool Own()
 {
-   return ticket>0 && PositionSelectByTicket(ticket) &&
-      PositionGetString(POSITION_SYMBOL)==_Symbol && (ulong)PositionGetInteger(POSITION_MAGIC)==Magic;
+   return PositionGetString(POSITION_SYMBOL)==_Symbol && (ulong)PositionGetInteger(POSITION_MAGIC)==Magic;
 }
-bool Filled(bool sent,string label)
+bool Selected()
+{
+   return active.ticket>0 && PositionSelectByTicket(active.ticket) && Own() &&
+          PositionGetInteger(POSITION_IDENTIFIER)==active.identifier;
+}
+bool Confirm(bool sent,string action,bool requireDeal)
 {
    uint code=broker.ResultRetcode();
-   Log(label,StringFormat("sent=%d ret=%u %s",(int)sent,code,broker.ResultRetcodeDescription()));
-   if(!sent || code!=TRADE_RETCODE_DONE) { Halt("unconfirmed execution"); return false; }
+   ulong deal=broker.ResultDeal();
+   Log(action,StringFormat("sent=%d code=%u deal=%I64u err=%d %s",(int)sent,code,deal,
+                           GetLastError(),broker.ResultRetcodeDescription()));
+   if(!sent || code!=TRADE_RETCODE_DONE || (requireDeal && deal==0))
+   {
+      Halt("unconfirmed execution");
+      return false;
+   }
    return true;
 }
-void Flatten(string why)
+bool CloseTicket(ulong ticket,string why)
 {
-   if(!Laboratory() || !Own()) return;
-   Filled(broker.PositionClose(ticket),why);
+   if(!Laboratory() || !PositionSelectByTicket(ticket) || !Own()) return false;
+   ResetLastError();
+   bool sent=broker.PositionClose(ticket);
+   if(!Confirm(sent,why,true)) return false;
+   if(PositionSelectByTicket(ticket)) { Halt("residual position"); return false; }
+   return true;
 }
-bool StopsValid(double exitQuote,int side,double stop,double target)
+// Only used on a lock. Scan again even when entry acknowledgement was lost.
+// Never depend on arrival order of the trade transaction notifications.
+void Emergency(long now)
 {
-   double gap=_Point*MathMax(SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL),
-                              SymbolInfoInteger(_Symbol,SYMBOL_TRADE_FREEZE_LEVEL));
-   return stop>0 && target>0 && side*(exitQuote-stop)>gap && side*(target-exitQuote)>gap;
-}
-void Enter(MqlTick &q,Context &c,datetime bar)
-{
-   if(!Laboratory() || halted || !c.normal || c.signal==0 || Blocked(bar) || !Window(bar)) return;
-   double spread=q.ask-q.bid;
-   if(spread>MathMin(MaxSpread,0.30*c.atr) || q.time-bar>MaxDelaySeconds || q.time<bar) return;
-   int side=c.signal;
-   double px=(side>0?q.ask:q.bid),other=(side>0?q.bid:q.ask);
-   double d=2*c.atr;
-   double mult=((Model==Managed || Model==Partial) && c.regime==2?1.25:2.0);
-   double sl=Grid(px-side*d,-side),tp=Grid(px+side*mult*d,side);
-   if(!StopsValid(other,side,sl,tp)) return;
-   double lots=Size(c,px,sl,spread);
-   if(lots<=0) return;
-   balanceAtEntry=AccountInfoDouble(ACCOUNT_BALANCE);
-   bool sent=(side>0?broker.Buy(lots,_Symbol,px,sl,tp,"Aurum lab"):
-                      broker.Sell(lots,_Symbol,px,sl,tp,"Aurum lab"));
-   bool ok=Filled(sent,"enter");
-   // A partial fill may leave exposure even on a rejected confirmation.
-   if(!PositionSelect(_Symbol)) { Halt("no synchronized position"); return; }
-   ticket=(ulong)PositionGetInteger(POSITION_TICKET);
-   if(!Own()) { Halt("unexpected ticket"); return; }
-   initialDistance=side*(PositionGetDouble(POSITION_PRICE_OPEN)-sl);
-   originalRegime=c.regime;
-   tracking=true; scaled=false; today++; opened=bar;
-   if(!ok || initialDistance<=0 || initialDistance>MathAbs(px-sl)+SlipUSD+_Point/2 ||
-      MathAbs(PositionGetDouble(POSITION_VOLUME)-lots)>1e-8 ||
-      MathAbs(PositionGetDouble(POSITION_SL)-sl)>_Point/2 ||
-      MathAbs(PositionGetDouble(POSITION_TP)-tp)>_Point/2)
+   if(!Laboratory() || now<nextEmergency || (PositionsTotal()==0 && OrdersTotal()==0)) return;
+   nextEmergency=now+1000;
+   for(int i=OrdersTotal()-1;i>=0;i--)
    {
-      Halt("fill or protection mismatch");
-      Flatten("emergency");
+      ulong order=OrderGetTicket(i);
+      if(order==0 || OrderGetString(ORDER_SYMBOL)!=_Symbol ||
+         (ulong)OrderGetInteger(ORDER_MAGIC)!=Magic) continue;
+      ResetLastError();
+      bool sent=broker.OrderDelete(order);
+      Confirm(sent,"cancel_residual",false);
    }
+   for(int j=PositionsTotal()-1;j>=0;j--)
+   {
+      ulong ticket=PositionGetTicket(j);
+      if(ticket>0 && Own()) CloseTicket(ticket,"emergency");
+   }
+}
+bool Intact()
+{
+   if(!Selected()) return false;
+   int side=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY?1:-1);
+   double sl=PositionGetDouble(POSITION_SL),tp=PositionGetDouble(POSITION_TP);
+   return side==active.side && Positive(sl) && Positive(tp) &&
+          MathAbs(PositionGetDouble(POSITION_PRICE_OPEN)-active.entry)<=_Point/2 &&
+          MathAbs(PositionGetDouble(POSITION_VOLUME)-active.lots)<1e-8 &&
+          MathAbs(sl-active.stop)<=_Point/2 && MathAbs(tp-active.target)<=_Point/2;
 }
 void Reconcile()
 {
-   if(tracking && !Own() && PositionsTotal()==0)
+   if(OrdersTotal()>0 || PositionsTotal()>1) Halt("unresolved or external exposure");
+   if(PositionsTotal()==0 && active.ticket>0)
    {
-      closedNet[outcomes%40]=AccountInfoDouble(ACCOUNT_BALANCE)-balanceAtEntry;
-      outcomes++;
-      tracking=false;
-      ticket=0;
-      Log("closed",DoubleToString(closedNet[(outcomes-1)%40],2));
+      double net=AccountInfoDouble(ACCOUNT_BALANCE)-active.balance;
+      Record(active.regime,active.side,net,active.planned);
+      Log("closed",StringFormat("ticket=%I64u net=%.2f risk=%.2f",active.ticket,net,active.planned));
+      active.ticket=0;
    }
+   if(PositionsTotal()>0 && !Intact()) Halt("untracked or altered position");
+}
+void Enter(const Plan &p,const Context &c,datetime bar)
+{
+   if(!Laboratory() || halted || dayStop || weekStop || KillSwitch || Model==Flat ||
+      !Window(bar) || active.ticket!=0 || PositionsTotal()!=0 || OrdersTotal()!=0 ||
+      !Positive(p.lots) || !Positive(p.risk) || today>=MaxTradesDay) return;
+   double balance=AccountInfoDouble(ACCOUNT_BALANCE);
+   Log("plan",StringFormat("side=%d lots=%.8f px=%.8f sl=%.8f tp=%.8f risk=%.2f",
+                           p.side,p.lots,p.px,p.sl,p.tp,p.risk));
+   ResetLastError();
+   bool sent=(p.side>0?broker.Buy(p.lots,_Symbol,p.px,p.sl,p.tp,"Aurum lab"):
+                       broker.Sell(p.lots,_Symbol,p.px,p.sl,p.tp,"Aurum lab"));
+   if(!Confirm(sent,"entry",true)) return;
+   if(OrdersTotal()!=0 || PositionsTotal()!=1) { Halt("entry count mismatch"); return; }
+   ulong ticket=PositionGetTicket(0);
+   if(ticket==0 || !Own()) { Halt("entry ownership"); return; }
+   active.ticket=ticket;
+   active.identifier=PositionGetInteger(POSITION_IDENTIFIER);
+   active.bar=bar;
+   active.side=p.side;
+   active.regime=c.regime;
+   active.entry=PositionGetDouble(POSITION_PRICE_OPEN);
+   active.distance=p.side*(active.entry-p.sl);
+   active.balance=balance;
+   active.planned=p.risk;
+   active.stop=p.sl;
+   active.target=p.tp;
+   active.lots=p.lots;
+   active.scaled=false;
+   today++;
+   if(active.identifier<=0 || !Positive(active.distance) || !Intact() ||
+      p.side*(active.entry-p.px)>SlipUSD+1e-8) Halt("fill or protection mismatch");
 }

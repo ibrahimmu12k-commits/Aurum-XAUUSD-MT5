@@ -1,69 +1,48 @@
-// This laboratory assumes a dedicated test account and exactly one EA.
-double peak=0,dayStart=0,weekStart=0;
-long dayID=-1,weekID=-1;
-int today=0;
-bool halted=false,dayStop=false,weekStop=false;
-double closedNet[40];
-int outcomes=0;
-void Halt(string why)
+struct Plan
 {
-   if(!halted) Log("HALT",why);
-   halted=true;
-}
-bool Safe(datetime stamp)
+   int side;
+   double px,sl,tp,lots,risk;
+};
+double RiskBudget(double eq,double balance,double fraction)
 {
-   double eq=AccountInfoDouble(ACCOUNT_EQUITY);
-   long day=(long)UTC(stamp)/86400,week=(day+3)/7;
-   if(day!=dayID) { dayID=day; dayStart=eq; today=0; dayStop=false; }
-   if(week!=weekID) { weekID=week; weekStart=eq; weekStop=false; }
-   peak=MathMax(peak,eq);
-   if(KillSwitch || eq<=0 || eq<=peak*(1-DrawdownPct/100)) Halt("kill or drawdown");
-   if(eq<=dayStart*(1-DayLossPct/100)) dayStop=true;
-   if(eq<=weekStart*(1-WeekLossPct/100)) weekStop=true;
-   if(AccountInfoDouble(ACCOUNT_MARGIN)>0 &&
-      (AccountInfoDouble(ACCOUNT_MARGIN_LEVEL)<MinMarginLevel ||
-       AccountInfoDouble(ACCOUNT_MARGIN)>eq*MarginCapPct/100)) Halt("unsafe margin");
-   return !halted && !dayStop && !weekStop;
-}
-// Locked at zero. No signal/regime pair passed the development gate.
-// A new reviewed release must supply out-of-fold calibration and tail limits.
-double Evidence(int regime,int side) { return 0.0; }
-double Fraction(Context &c,double eq,double spread)
-{
-   double ceiling=(Mode==Aggressive?AggressivePct:(Mode==Balanced?BalancedPct:ConservativePct));
-   double quality=Evidence(c.regime,c.signal);
-   double realized=0;
-   for(int i=0;i<40;i++) realized+=closedNet[i];
-   if(outcomes<40 || realized<=0 || spread>0.15*c.atr || c.ratio>1.5) quality=0;
-   double pct=ConservativePct+(ceiling-ConservativePct)*MathMin(1,MathMax(0,quality));
-   if(eq<=peak*(1-DrawdownPct/200)) pct*=0.5;
-   if(outcomes>=40 && realized<0) pct*=0.5;
-   return pct/100;
-}
-double Size(Context &c,double entry,double sl,double spread)
-{
-   if(PositionsTotal()!=0 || OrdersTotal()!=0 || today>=MaxTradesDay) return 0;
-   double eq=AccountInfoDouble(ACCOUNT_EQUITY),bal=AccountInfoDouble(ACCOUNT_BALANCE);
-   double budget=MathMin(eq,bal)*Fraction(c,eq,spread);
-   // Preserve 5% of each loss allowance against stop overshoot.
+   double budget=MathMin(eq,balance)*fraction;
+   // Keep five percent of each loss allowance in reserve.
    budget=MathMin(budget,eq-dayStart*(1-0.95*DayLossPct/100));
    budget=MathMin(budget,eq-weekStart*(1-0.95*WeekLossPct/100));
-   budget=MathMin(budget,eq-peak*(1-0.95*DrawdownPct/100));
-   if(budget<=0) return 0;
-   ENUM_ORDER_TYPE order=(c.signal>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
-   double loss,margin;
-   if(!OrderCalcProfit(order,_Symbol,1,entry+c.signal*SlipUSD,sl-c.signal*SlipUSD,loss)
-      || loss>=0 || !OrderCalcMargin(order,_Symbol,1,entry,margin) || margin<=0) return 0;
-   double maxMargin=MathMin(eq*MarginCapPct/100,eq*100/MinMarginLevel);
-   maxMargin=MathMin(maxMargin,AccountInfoDouble(ACCOUNT_MARGIN_FREE)*0.9);
+   return MathMin(budget,eq-peak*(1-0.95*DrawdownPct/100));
+}
+bool Estimate(const Plan &p,double lots,double &risk,double &margin)
+{
+   ENUM_ORDER_TYPE kind=(p.side>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+   double pnl=0;
+   if(!OrderCalcProfit(kind,_Symbol,lots,p.px+p.side*SlipUSD,p.sl-p.side*SlipUSD,pnl)
+      || !MathIsValidNumber(pnl) || pnl>=0 ||
+      !OrderCalcMargin(kind,_Symbol,lots,p.px+SlipUSD,margin) || !Positive(margin)) return false;
+   risk=-pnl+lots*RoundTripFeePerLot;
+   return Positive(risk);
+}
+bool Size(const Context &c,datetime bar,double spread,Plan &p)
+{
+   double eq=AccountInfoDouble(ACCOUNT_EQUITY),bal=AccountInfoDouble(ACCOUNT_BALANCE);
+   double freeMargin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   if(!Positive(eq) || !Positive(bal) || !Positive(freeMargin)) return false;
+   double budget=RiskBudget(eq,bal,Fraction(c,bar,eq,peak,spread));
+   // Leave headroom for the immediate mark to the opposite side and costs.
+   double stressed=eq-budget;
+   double capacity=MathMin(MathMin(stressed*MarginCapPct/100,stressed*100/MinMarginLevel),freeMargin*0.9);
+   double minLot=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
    double cap=MathMin(MaxLots,SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX));
    double limit=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_LIMIT);
    if(limit>0) cap=MathMin(cap,limit);
-   cap=MathMin(cap,MathMin(budget/(-loss+RoundTripFeePerLot),maxMargin/margin));
+   if(!Positive(budget) || !Positive(capacity) || !Positive(minLot) || cap<minLot) return false;
+   double risk,margin;
+   if(!Estimate(p,minLot,risk,margin)) return false;
+   cap=MathMin(cap,minLot*MathMin(budget/risk,capacity/margin));
    double lots=FloorVolume(cap);
-   if(lots<SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN) ||
-      !OrderCalcMargin(order,_Symbol,lots,entry,margin) || margin>maxMargin ||
-      !OrderCalcProfit(order,_Symbol,lots,entry+c.signal*SlipUSD,sl-c.signal*SlipUSD,loss)
-      || -loss+lots*RoundTripFeePerLot>budget) return 0;
-   return lots;
+   // Nonlinear margin or a tier change must not invalidate either budget.
+   if(lots<minLot || lots>cap+1e-10 || !Estimate(p,lots,risk,margin) ||
+      risk>budget+1e-8 || margin>capacity+1e-8) return false;
+   p.risk=risk;
+   p.lots=lots;
+   return true;
 }
