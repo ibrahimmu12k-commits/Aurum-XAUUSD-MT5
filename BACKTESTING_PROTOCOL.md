@@ -30,3 +30,36 @@ year, worst drawdown <10%, and >=100 trades in prior years. Otherwise remain fla
 Compare all eight including failures. Apply a family-wise one-sided 5% Bonferroni
 bound from weekly block resampling to forward results. Test doubled friction on
 M5. No promotion unless validation, forward, stress, execution and safety gates pass.
+
+## Implementation details and later diagnostics
+
+Use USD 100,000 initial capital, 100 oz/lot, 1:30 simplified margin, 0.01 lot step,
+5 lots maximum. Charge USD 7 round trip per lot, USD .05/oz slip on each side and
+USD .35/oz spread on OHLC. The quotes engine uses actual bid/ask. No overnight
+carry in the observed trades. Costs are assumptions. Limit up to three entries per
+UTC day and one trade at a time. Do not reenter on a consumed exit bar. In an
+observed gap, first honor crossed levels, otherwise exit at the next executable
+open. Limit target fills to the target before exit slip. OHLC exit timestamps for
+intrabar hits use bar end. OHLC excursions are path approximations.
+
+annual.csv contains closed-trade drawdown from peak, daily Sharpe and downside
+Sortino at zero hurdle scaled by sqrt(252), geometric annualization / drawdown
+for Calmar, net / initial capital divided by fractional drawdown for recovery,
+and mean worst ceil(5% × days) daily return for expected shortfall. Days are
+observed weekdays with nonflat bars, including zero-P&L days. The first quote year
+is partial. Blank ratios have zero denominator. MAE/MFE in initial D units use
+executable prices before exit charges. Margin is the initial estimated fraction.
+loss is the sum of absolute net losing trades. Dollar totals across reset years
+are not compounded account paths.
+
+For each model and system pool 2022–24 calendar-week P&L, include zero weeks and
+sample 158 weeks with replacement 10,000 times using NumPy seed 517. Use additive
+P&L divided by initial capital. Report the .05/8 quantile of total P&L, path
+frequency of 10% drawdown, 95th percentile drawdown and frequency of 50% loss from
+start. This is an empirical multiple-testing sensitivity, not a formal guarantee
+of coverage or a calibrated insolvency model. Regimes, inactive weeks, trends and
+account halts break exchangeability. No p-value is used to salvage a failed model.
+
+Added after the locked comparison: fee_stress doubles slip and commission only,
+matched exits use the original switch entries, feeds.csv checks time alignment and
+breaches.csv reconciles excess loss. Do not use these diagnostics for promotion.
